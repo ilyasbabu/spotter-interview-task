@@ -1,8 +1,8 @@
 # Fuel Route Planner
 
-Django REST API for planning fuel stops on US driving routes. The preview
-endpoint returns driving directions as GeoJSON geometry and nearby fuel
-stations in driving order. Purchase optimization and the map view are pending.
+Django REST API for planning fuel stops on US driving routes. The plan
+endpoint returns route geometry, fuel purchases and estimated costs.
+The preview endpoint lists all nearby stations in driving order.
 
 ## Local setup
 
@@ -127,6 +127,42 @@ Expect HTTP 200 and `{"status":"ok"}`. This checks that Django can serve
 requests without contacting a database or a routing service.
 
 Run the tests with `uv run python manage.py test`.
+
+## Plan fuel stops
+
+```sh
+curl -X POST http://127.0.0.1:8000/api/v1/routes/plan/ \
+  -H 'Content-Type: application/json' \
+  -d '{"start":"Chicago, IL","finish":"Dallas, TX"}'
+```
+
+The vehicle starts with 50 gallons and travels 10 miles per gallon. The
+planner considers partial purchases and a maximum range of 500 miles.
+The response includes the base route geometry, a summary and the selected
+stops. Each stop includes the estimated distance from the previous stop,
+arrival and departure fuel levels, purchase amount and cost.
+
+- `total_money_spent` adds the individual receipts rounded to cents. A trip
+  of 500 miles or less needs no purchases and costs $0.00 out of pocket.
+- `estimated_trip_fuel_cost` includes the starting fuel actually consumed.
+  The planner estimates its value using the price at the matched station
+  geographically closest to the start. That value is unavailable if no
+  stations have coordinates. USD amounts are decimal strings.
+- The planner estimates the distance to a pump and back as twice its
+  perpendicular offset. It adds this distance only for selected stops.
+  The geometry shows the original driving route. The model assumes no
+  safety reserve and can arrive empty. Actual access roads, road barriers
+  and longer detours can change feasibility and cost.
+- HTTP 422 with `insufficient_station_coverage` means there is no feasible
+  sequence of stops among the available candidates under these assumptions.
+
+The optimizer uses dynamic programming on the fixed route. Between two
+consecutive purchases, an optimal plan can either leave the first station
+full or reach the next one empty. Otherwise some fuel could be purchased
+at the cheaper of the two stations instead. The optimizer compares these
+choices across reachable stations, including the option to skip a stop.
+It minimizes unrounded spend and prefers fewer stops on ties. It makes no
+additional network calls.
 
 ## Preview a route
 

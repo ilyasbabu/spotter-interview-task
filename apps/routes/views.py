@@ -2,8 +2,12 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from .serializers import RouteRequestSerializer
+from .services.fuel_optimizer import MPG, RANGE_MILES, InsufficientCoverage
+from .services.planning import plan_trip
 from .services.routing import RoutingError, get_route
 from .services.station_finder import CORRIDOR_MILES, find_stations
+
+ATTRIBUTION = "© openrouteservice.org by HeiGIT | © OpenStreetMap contributors"
 
 
 def station_details(candidate):
@@ -24,12 +28,16 @@ def station_details(candidate):
     }
 
 
-@api_view(["POST"])
-def route_preview(request):
+def route_for_request(request):
     serializer = RouteRequestSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
+    return get_route(**serializer.validated_data)
+
+
+@api_view(["POST"])
+def route_preview(request):
     try:
-        route = get_route(**serializer.validated_data)
+        route = route_for_request(request)
     except RoutingError as exc:
         return Response({"detail": str(exc)}, status=exc.status)
 
@@ -40,5 +48,54 @@ def route_preview(request):
         "corridor_miles": CORRIDOR_MILES,
         "stations": [station_details(station) for station in stations],
         "geometry": {"type": "LineString", "coordinates": route.coordinates},
-        "attribution": "© openrouteservice.org by HeiGIT | © OpenStreetMap contributors",
+        "attribution": ATTRIBUTION,
+    })
+
+
+@api_view(["POST"])
+def route_plan(request):
+    try:
+        route = route_for_request(request)
+    except RoutingError as exc:
+        return Response({"detail": str(exc)}, status=exc.status)
+
+    candidates = find_stations(route)
+    try:
+        summary, purchases = plan_trip(route, candidates)
+    except InsufficientCoverage:
+        return Response({
+            "code": "insufficient_station_coverage",
+            "detail": "The available stations cannot cover this route within the 500-mile range.",
+            "distance_miles": round(route.distance_miles, 3),
+            "candidate_count": len(candidates),
+        }, status=422)
+
+    by_id = {c.location.station_id: c for c in candidates}
+    stops = []
+    departure_range = RANGE_MILES
+    for purchase in purchases:
+        arrival = purchase.arrival_miles / MPG
+        leg_miles = departure_range - purchase.arrival_miles
+        departure_range = purchase.arrival_miles + purchase.gallons * MPG
+        stops.append({
+            **station_details(by_id[purchase.station.opis_id]),
+            "estimated_leg_miles": round(float(leg_miles), 3),
+            "arrival_gallons": float(arrival),
+            "fuel_to_purchase_gallons": float(purchase.gallons),
+            "departure_gallons": float(arrival + purchase.gallons),
+            "cost": str(purchase.cost),
+        })
+    summary["estimated_final_leg_miles"] = (
+        round(float(departure_range), 3) if stops else summary["distance_miles"]
+    )
+    return Response({
+        "summary": summary,
+        "vehicle": {
+            "range_miles": RANGE_MILES,
+            "mpg": MPG,
+            "starting_gallons": RANGE_MILES / MPG,
+        },
+        "fuel_stops": stops,
+        "geometry": {"type": "LineString", "coordinates": route.coordinates},
+        "attribution": ATTRIBUTION,
     })
