@@ -1,8 +1,8 @@
 # Fuel Route Planner
 
-Django REST API for planning fuel stops on US driving routes. The project
-currently supports station imports, coordinate matching and a health check.
-Route planning is pending.
+Django REST API for planning fuel stops on US driving routes. The preview
+endpoint returns driving directions as GeoJSON geometry and nearby fuel
+stations in driving order. Purchase optimization and the map view are pending.
 
 ## Local setup
 
@@ -16,7 +16,9 @@ uv run python -c "import secrets; print(secrets.token_urlsafe(50))"
 ```
 
 Set `DJANGO_SECRET_KEY` in `.env` to the generated value. Keep debug mode
-enabled only for local development.
+enabled only for local development. For live routes, add a free
+[HeiGIT API key](https://account.heigit.org/) as `ORS_API_KEY` in the same
+file. The import commands and automated tests run offline without this key.
 
 ```sh
 uv run python manage.py migrate
@@ -125,3 +127,41 @@ Expect HTTP 200 and `{"status":"ok"}`. This checks that Django can serve
 requests without contacting a database or a routing service.
 
 Run the tests with `uv run python manage.py test`.
+
+## Preview a route
+
+After importing prices and matching stations, restart the server if you
+edited `.env`. Send the following request or import it into Postman.
+
+```sh
+curl -X POST http://127.0.0.1:8000/api/v1/routes/preview/ \
+  -H 'Content-Type: application/json' \
+  -d '{"start":"Chicago, IL","finish":"Dallas, TX"}'
+```
+
+Each endpoint accepts a US city and state or a coordinate object such as
+`{"latitude":41.87811,"longitude":-87.6298}`. Street addresses are outside
+the preview's scope. Coordinates in the returned GeoJSON LineString are
+ordered longitude first.
+
+- The response includes `distance_miles`, `duration_seconds`, `geometry` and
+  `stations`. Each station has a price in USD per gallon, a match method,
+  estimated mileage from the start and a perpendicular offset in miles.
+- The search includes stations within two miles of the route. It projects
+  each station onto nearby segments and scales the cumulative distance to
+  the provider's road mileage. The offset is a geographic distance. Road
+  access and actual driving detours still need verification.
+- Coordinates and [60 locally indexed cities](data/cities.csv) need one
+  [openrouteservice](https://giscience.github.io/openrouteservice/api-reference/endpoints/directions/)
+  call for a new route. The city coordinates are rounded from
+  [Plotly's US cities dataset](https://github.com/plotly/datasets/blob/master/us-cities-top-1k.csv).
+  Other cities use one [Photon](https://ask.openrouteservice.org/t/deprecating-geocoding-service-pelias-in-favour-of-photon/8276)
+  lookup each. The directions response supplies the countries of the first
+  and last road segments. The check applies to the endpoints only.
+- Django caches successful geocoding results for 24 hours and routes for
+  one hour in the server process. Repeated requests can make zero external
+  calls while still reading current fuel prices in a single database query.
+- Invalid requests return HTTP 400. Unresolved locations, non-US road
+  endpoints and unavailable routes return 422. Provider errors, missing
+  configuration or quota limits, and timeouts return 502, 503 and 504
+  respectively.
