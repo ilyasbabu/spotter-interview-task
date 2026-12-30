@@ -22,3 +22,27 @@ class FuelStation(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.city}, {self.state})"
+
+
+class StationLocation(models.Model):
+    """A station has no location row until a source can identify it."""
+
+    class Method(models.TextChoices):
+        STORE = "store", "Store number, city and state"
+        NAME = "name", "Unique name, city and state"
+
+    station = models.OneToOneField(
+        FuelStation, on_delete=models.CASCADE, related_name="location", primary_key=True
+    )
+    latitude = models.FloatField()
+    longitude = models.FloatField()
+    source = models.CharField(max_length=500)
+    method = models.CharField(max_length=10, choices=Method)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(latitude__range=(-90, 90), longitude__range=(-180, 180)),
+                name="valid_station_coordinates",
+            ),
+        ]

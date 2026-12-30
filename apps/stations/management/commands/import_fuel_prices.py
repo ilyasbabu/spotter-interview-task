@@ -3,9 +3,10 @@ from pathlib import Path
 
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
 from django.template.defaultfilters import pluralize
 
-from apps.stations.models import FuelStation
+from apps.stations.models import FuelStation, StationLocation
 
 US_STATES = set(
     "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO "
@@ -77,13 +78,7 @@ class Command(BaseCommand):
         if not stations:
             raise CommandError("No US stations found in the file.")
 
-        # Validate the entire file before writing. A new file can raise or lower prices.
-        FuelStation.objects.bulk_create(
-            list(stations.values()),
-            update_conflicts=True,
-            unique_fields=["opis_id"],
-            update_fields=[field for field in CSV_FIELDS.values() if field != "opis_id"],
-        )
+        self.save_stations(stations)
         duplicates = total - skipped - len(stations)
         summary = (
             f"Imported {len(stations)} US station{pluralize(stations)} "
@@ -93,3 +88,24 @@ class Command(BaseCommand):
             f"{len(conflicts)} station{pluralize(conflicts)} had conflicting prices."
         )
         self.stdout.write(self.style.SUCCESS(summary))
+
+    @staticmethod
+    @transaction.atomic
+    def save_stations(stations):
+        # A price change is safe, but a changed identity requires a fresh match.
+        located = FuelStation.objects.filter(location__isnull=False)
+        changed = [
+            old.pk for old in located
+            if old.pk in stations and any(
+                getattr(old, field) != getattr(stations[old.pk], field)
+                for field in ("name", "address", "city", "state")
+            )
+        ]
+        if changed:
+            StationLocation.objects.filter(station_id__in=changed).delete()
+        FuelStation.objects.bulk_create(
+            list(stations.values()),
+            update_conflicts=True,
+            unique_fields=["opis_id"],
+            update_fields=[field for field in CSV_FIELDS.values() if field != "opis_id"],
+        )

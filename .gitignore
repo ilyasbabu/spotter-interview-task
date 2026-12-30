@@ -10,3 +10,5 @@ __pycache__/
 *.sqlite3
 *.sqlite3-*
 .DS_Store
+/data/fuel-prices-for-be-assessment.csv
+/data/overture_places.csv
