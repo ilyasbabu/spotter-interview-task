@@ -4,7 +4,7 @@ A Django REST API that finds cost-effective fuel stops along a US driving
 route. Send a start and finish to `POST /api/v1/routes/plan/` to get an
 interactive map, the gallons to buy at each stop and the total spent.
 
-[Postman collection](postman/FuelRoute.postman_collection.json) · [Example response](#example-response) · [How it works](#how-it-works) · [Station data](docs/stations.md)
+[Browser demo](#try-it-in-the-browser) · [Postman collection](postman/FuelRoute.postman_collection.json) · [Example response](#example-response) · [How it works](#how-it-works) · [Station data](docs/stations.md)
 
 ## Quick start
 
@@ -38,6 +38,20 @@ uv run python manage.py runserver
 Expect 6,626 US stations and **2,615 coordinate matches across 48 states**.
 The bundled directories support offline matching. See the
 [import and coverage guide](docs/stations.md) and [data licenses](data/README.md).
+
+### Try it in the browser
+
+Open [FuelRoute](http://127.0.0.1:8000/) and select **Chicago → Dallas**
+to fill in both locations. Click **Plan my route** to open the interactive
+map. Choose **Plan another trip** and try **Chicago → Milwaukee** for a
+short drive with no fuel purchases.
+
+You can also enter any US city and state. The form offers suggestions from
+the local city directory as you type. Use the arrow keys and Enter to select
+one, or type a location such as `Madison, WI`. The form sends a single JSON
+request to the same plan endpoint used by Postman, then opens its `map_url`.
+The illustration on the form is a local SVG. Loading the form, typing and
+swapping cities make no routing or geocoding calls.
 
 ### Try it with curl
 
@@ -77,6 +91,7 @@ as passes when the API rejects the inputs correctly.
 
 | Method | Path | Result |
 | --- | --- | --- |
+| GET | `/` | Browser trip planner with city suggestions and sample routes |
 | GET | `/api/v1/health/` | Service status |
 | POST | `/api/v1/routes/plan/` | Map links, trip summary, vehicle, purchases and route geometry |
 | POST | `/api/v1/routes/preview/` | Distance, duration, geometry and all candidate stations in driving order |
@@ -168,9 +183,12 @@ with `{"finish":["This field is required."]}`.
    compare the result against exhaustive search on 300 small trips.
 4. [Calculate receipts](apps/routes/services/planning.py) and [save the plan](apps/routes/maps.py).
    The map and download reuse the same snapshot without repeating routing
-   or geocoding. The browser loads [Leaflet](https://leafletjs.com/) and
-   [OpenStreetMap tiles](https://operations.osmfoundation.org/policies/tiles/)
-   separately. A simple route sketch is available if Leaflet fails to load.
+   or geocoding. The page draws an overview from the embedded route while
+   [Leaflet](https://leafletjs.com/) loads from Django's static files.
+   The interactive route and stop markers work independently of the
+   [OpenStreetMap tiles](https://operations.osmfoundation.org/policies/tiles/).
+   If the streets fail to load, use **Retry** or reconnect to the network.
+   Neither action requests another route.
 
 **Model limits.** Only matched stations can be selected. The 500-mile range
 assumes 10 mpg and no safety reserve. For each selected station, the planner

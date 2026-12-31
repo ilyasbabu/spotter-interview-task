@@ -2,7 +2,9 @@ import json
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
+from django.contrib.staticfiles import finders
 from django.core.cache import cache
+from django.templatetags.static import static
 from django.urls import reverse
 from rest_framework.test import APITestCase
 
@@ -57,6 +59,21 @@ class RouteMapTests(APITestCase):
         self.assertEqual(features[2]["geometry"]["coordinates"], [-99.5, 35.01])
         self.assertEqual(features[-1]["geometry"]["coordinates"], [-99, 35])
         self.assertEqual(features[2]["properties"]["cost"], plan["fuel_stops"][0]["cost"])
+
+    def test_route_preview_can_run_before_the_local_map_library(self):
+        plan = self.plan(100)
+        page = self.client.get(plan["map_url"])
+        self.assertContains(page, "Loading route…")
+        self.assertNotContains(page, "cdn.jsdelivr.net")
+        script = "routes/vendor/leaflet/leaflet.js"
+        style = "routes/vendor/leaflet/leaflet.css"
+        for asset in ("routes/map.js", script, style):
+            self.assertIsNotNone(finders.find(asset), asset)
+        self.assertContains(page, f'src="{static("routes/map.js")}"')
+        self.assertContains(page, f'data-leaflet-js="{static(script)}"')
+        self.assertContains(page, f'data-leaflet-css="{static(style)}"')
+        self.assertNotContains(page, f'src="{static(script)}"')
+        self.assertNotContains(page, f'href="{static(style)}"')
 
     def test_short_route_with_coordinates_and_no_stops(self):
         plan = self.plan(100, {"latitude": 35, "longitude": -100})

@@ -6,29 +6,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>{{ plan.start }} to {{ plan.finish }} · FuelRoute</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
-        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+  <link rel="stylesheet" href="{% static 'routes/base.css' %}">
   <link rel="stylesheet" href="{% static 'routes/map.css' %}">
-  <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
-          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
   <script defer src="{% static 'routes/map.js' %}"></script>
 </head>
 <body>
 <header class="bar">
-  <div class="brand">
-    <svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-      <rect width="36" height="36" rx="10" fill="#123b36"/>
-      <path d="M10 25h12a4 4 0 0 0 0-8h-8a4 4 0 0 1 0-8h11" stroke="#b4f576" stroke-width="3" stroke-linecap="round"/>
-      <circle cx="10" cy="25" r="3.6" fill="white"/><circle cx="25" cy="9" r="3.6" fill="white"/>
-    </svg>
-    FuelRoute
-  </div>
+  {% include "routes/brand.html" %}
   <div class="actions">
+    <a class="action new-trip" href="{% url 'planner' %}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      Plan another trip
+    </a>
     <button id="print" class="action" type="button" aria-label="Print trip plan">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11.5h1"/></svg>
       <span>Print</span>
     </button>
-    <a class="action export" href="{% url 'route-geojson' map_id %}" download="fuel-route.geojson">
+    <a class="action export" href="{% url 'route-geojson' map_id %}" download="fuel-route.geojson" aria-label="Download GeoJSON">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
       <span>Download GeoJSON</span>
     </a>
@@ -96,12 +90,14 @@
     <p class="notice">Access roads are estimated. Check each stop and allow a fuel reserve.</p>
   </section>
   <section class="canvas" aria-label="Route map">
-    <div id="map" aria-label="Map from {{ plan.start }} to {{ plan.finish }}"></div>
+    <div id="map" aria-label="Map from {{ plan.start }} to {{ plan.finish }}"
+         data-leaflet-css="{% static 'routes/vendor/leaflet/leaflet.css' %}"
+         data-leaflet-js="{% static 'routes/vendor/leaflet/leaflet.js' %}"></div>
     <button class="action fit" id="fit" type="button" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg>
       Fit route
     </button>
-    <div class="map-status" id="status" role="status" hidden></div>
+    <div class="map-status" id="status" role="status"><span>Loading route…</span></div>
     <noscript>Enable JavaScript to explore the route or download the GeoJSON file.</noscript>
   </section>
 </main>

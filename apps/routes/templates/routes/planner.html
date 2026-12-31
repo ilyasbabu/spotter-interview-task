@@ -1,0 +1,85 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plan your fuel stops · FuelRoute</title>
+  <link rel="stylesheet" href="{% static 'routes/base.css' %}">
+  <link rel="stylesheet" href="{% static 'routes/planner.css' %}">
+  <script defer src="{% static 'routes/planner.js' %}"></script>
+</head>
+<body>
+<header class="bar">
+  {% include "routes/brand.html" %}
+  <nav class="actions" aria-label="Resources">
+    <button type="button" id="help" aria-haspopup="dialog">How it works</button>
+    <a class="action" href="https://github.com/ilyasbabu/spotter-interview-task#api-reference" target="_blank" rel="noopener">
+      API docs
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg>
+    </a>
+  </nav>
+</header>
+<main>
+  <div class="planner">
+    <h1>Plan your <span>fuel stops.</span></h1>
+    <p class="intro">Find affordable fuel along your route and estimate your trip cost.</p>
+    <form id="planner" action="{% url 'route-plan' %}" method="post">
+      {% csrf_token %}
+      <div class="locations">
+        <div class="field">
+          <label for="start">Starting location</label>
+          <svg class="origin" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/>
+          </svg>
+          <input id="start" name="start" type="text" placeholder="e.g. Chicago, IL" autocomplete="off" maxlength="120"
+                 required role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="start-options"
+                 aria-describedby="format" enterkeyhint="next">
+          <ul id="start-options" role="listbox" aria-label="Suggested starting locations" hidden></ul>
+        </div>
+        <button type="button" id="swap" aria-label="Swap starting location and destination" title="Swap locations">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 20V4m-4 4 4-4 4 4m4-4v16m-4-4 4 4 4-4"/></svg>
+        </button>
+        <div class="field">
+          <label for="finish">Destination</label>
+          <svg class="destination" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/>
+          </svg>
+          <input id="finish" name="finish" type="text" placeholder="e.g. Dallas, TX" autocomplete="off" maxlength="120"
+                 required role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="finish-options"
+                 aria-describedby="format" enterkeyhint="go">
+          <ul id="finish-options" role="listbox" aria-label="Suggested destinations" hidden></ul>
+        </div>
+      </div>
+      <p id="format">Enter a US city and state, or choose a suggestion.</p>
+      <div class="specs" aria-label="Vehicle assumptions">
+        <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18a10 10 0 1 1 16 0M12 14l5-6"/><circle cx="12" cy="14" r="1.8"/></svg>{{ range_miles }} mi range</span>
+        <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2S5 10 5 14a7 7 0 0 0 14 0C19 10 12 2 12 2ZM9 14q0 3 3 3"/></svg>{{ mpg }} mpg</span>
+        <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21h14M4 21V4q0-1 1-1h8q1 0 1 1v17M4 10h10m0 3h2q1 0 1 1v3a2 2 0 0 0 4 0V9l-4-4m2 2v3h2"/></svg>{{ tank_gallons|floatformat:0 }} gal tank</span>
+      </div>
+      <p id="error" role="alert" hidden></p>
+      <button class="submit" type="submit" aria-live="polite">
+        <span>Plan my route</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+      </button>
+    </form>
+    <section class="samples" aria-labelledby="samples-title">
+      <h2 id="samples-title">Try a sample route</h2>
+      <div>
+        <button type="button" data-start="Chicago, IL" data-finish="Dallas, TX">Chicago <span>→</span> Dallas</button>
+        <button type="button" data-start="Chicago, IL" data-finish="Milwaukee, WI">Chicago <span>→</span> Milwaukee</button>
+      </div>
+    </section>
+  </div>
+</main>
+<dialog id="guide" aria-labelledby="guide-title">
+  <h2 id="guide-title">How it works</h2>
+  <p>Enter two US cities with their states. You can type a city even if it isn’t listed in the suggestions.</p>
+  <p>You start with a full {{ tank_gallons|floatformat:0 }}-gallon tank. At {{ mpg }} mpg, you can drive {{ range_miles }} miles before refueling.</p>
+  <p>FuelRoute compares prices at matched stations near your route. The map shows where to stop, how much to buy and the estimated cost including fuel already in the tank.</p>
+  <p>Station coverage varies. Access distances are estimates, so check the stops and allow a fuel reserve.</p>
+  <form method="dialog"><button class="submit">Got it</button></form>
+</dialog>
+{{ cities|json_script:"cities" }}
+</body>
+</html>

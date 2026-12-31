@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1600 1000">
+  <!-- Decorative street map. The trip itself is drawn from the API response. -->
+  <defs>
+    <pattern id="blocks" width="154" height="112" patternUnits="userSpaceOnUse" patternTransform="rotate(-21)">
+      <path d="M0 0H154V112H0ZM32 0V112M72 0V63M106 0V112M0 31H154M0 63H154M32 87H154" fill="none" stroke="#fff" stroke-width="3"/>
+    </pattern>
+    <pattern id="east" width="194" height="146" patternUnits="userSpaceOnUse" patternTransform="rotate(28)">
+      <path d="M0 0H194V146H0ZM46 0V100M91 0V146M126 0V146M162 48V146M0 24H126M0 48H194M0 76H194M0 100H194M91 123H194" fill="none" stroke="#fff" stroke-width="3"/>
+    </pattern>
+    <path id="arteries" d="M-20 152L136 184Q172 192 207 177L590 30M-30 350L273 233Q310 222 319 185L374 -18M36 1010L124 737Q139 700 173 680L435 512L671 401M-20 809L125 843L480 711Q523 694 529 651L601 -15M-50 916L481 990M978 0L1600 331M1051 1000L1213 711Q1221 696 1248 704L1640 906M1378 -40L1272 161Q1259 185 1272 215L1568 808L1600 881M1040 525L1600 814M1053 712L1394 591Q1423 580 1455 594L1630 670M1190 1030L1580 900M1580 -20L1380 356L1090 215M-20 410L339 638L459 963M297 1030L264 880L414 234L298 -30"/>
+    <path id="highways" d="M-20 562L176 488C220 472 246 407 303 380S449 380 541 319L996 50L1171 -30M117 1010L197 884Q222 840 270 813L498 670L1023 590Q1127 552 1204 490L1377 407C1470 367 1460 287 1508 240L1650 135M1250 1020C1296 931 1297 870 1375 827S1490 811 1521 730L1630 445M-32 32L104 282Q119 318 143 336L332 460Q383 496 389 548L471 1009"/>
+    <path id="journey" d="M265 622L352 567Q370 555 370 536L370 492Q370 470 390 459L473 413Q495 400 515 409L699 445L873 473L1032 417Q1052 410 1070 419L1148 460Q1163 468 1178 460L1240 425Q1255 416 1254 398L1251 352Q1249 335 1265 327L1336 292"/>
+  </defs>
+  <path fill="#edf0e8" d="M0 0h1600v1000H0z"/>
+  <path fill="url(#blocks)" d="M0 0H670L570 332L459 670L277 1000H0ZM910 728L1280 283L1600 709V1000H744Z"/>
+  <path fill="url(#east)" d="M0 0H382L210 181L0 150ZM0 410L330 607L196 858L0 793ZM276 1000L491 604L750 1000ZM825 0H1600V664L1270 577L1027 776Z"/>
+  <g fill="#d8e9d2">
+    <path d="M0 0H320L274 84L219 80L183 148L130 138L115 166L0 143Z"/>
+    <path d="M0 635L96 676L64 742L0 724ZM285 365L305 312L359 340L340 397ZM75 957L149 863L250 899L236 1000H0V977Z"/>
+    <path d="M1600 493L1537 471L1494 528L1438 528L1422 572L1481 592L1504 666L1600 663ZM1146 0L1100 98L1186 142L1257 0ZM1321 998L1302 927L1432 888L1524 905L1600 871V1000Z"/>
+    <path d="M535 909L834 763L1024 924L993 1000H430ZM183 253L249 226L268 278L205 302ZM1097 640L1194 607L1243 681L1156 741Z"/>
+  </g>
+  <g fill="none" stroke="#c4e1e9" stroke-linejoin="round">
+    <path stroke-width="39" d="M-35 751C79 770 136 839 163 772S28 670 101 580S279 528 262 432S151 375 147 318S310 246 351 171S383 65 528 -20"/>
+    <path stroke-width="13" d="M88 608C122 533 33 481 28 433S113 364 151 312"/>
+    <path stroke-width="24" d="M1265 -25C1328 155 1500 159 1461 277S1380 333 1398 405S1585 505 1623 481"/>
+  </g>
+  <path fill="#c4e1e9" d="M1600 0H1363C1391 39 1440 16 1450 72S1504 110 1526 128L1568 76L1600 92ZM1600 797Q1483 782 1441 853L1387 1000H1600Z"/>
+  <g fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <use xlink:href="#arteries" stroke="#dce2d8" stroke-width="10"/>
+    <use xlink:href="#arteries" stroke="white" stroke-width="7"/>
+    <use xlink:href="#highways" stroke="white" stroke-width="16"/>
+    <use xlink:href="#highways" stroke="#ede0b8" stroke-width="10"/>
+    <use xlink:href="#highways" stroke="#fcf5dd" stroke-width="2"/>
+    <use xlink:href="#journey" stroke="white" stroke-width="12"/>
+    <use xlink:href="#journey" stroke="#4b9c80" stroke-width="6"/>
+  </g>
+  <circle cx="265" cy="622" r="38" fill="#28855d" opacity=".12"/>
+  <circle cx="265" cy="622" r="16" fill="#167a5c" stroke="white" stroke-width="5"/>
+  <circle cx="265" cy="622" r="5" fill="white"/>
+  <g transform="translate(1336 292)">
+    <ellipse rx="21" ry="6" fill="#246953" opacity=".2"/>
+    <path d="M0 0S-25-25-25-44A25 25 0 1 1 25-44Q25-27 0 0Z" fill="#18775a" stroke="white" stroke-width="4"/>
+    <circle cy="-44" r="9" fill="white"/>
+  </g>
+</svg>

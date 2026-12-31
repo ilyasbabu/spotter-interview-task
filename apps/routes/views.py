@@ -1,6 +1,9 @@
+from django.shortcuts import render
+from django.views.decorators.http import require_safe
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
+from .locations import local_cities
 from .maps import location_label, map_links
 from .serializers import RouteRequestSerializer
 from .services.fuel_optimizer import MPG, RANGE_MILES, InsufficientCoverage
@@ -9,6 +12,16 @@ from .services.routing import RoutingError, get_route
 from .services.station_finder import CORRIDOR_MILES, find_stations
 
 ATTRIBUTION = "© openrouteservice.org by HeiGIT | © OpenStreetMap contributors"
+
+
+@require_safe
+def planner(request):
+    return render(request, "routes/planner.html", {
+        "cities": [f"{city.name}, {city.state}" for city in local_cities()],
+        "range_miles": RANGE_MILES,
+        "mpg": MPG,
+        "tank_gallons": RANGE_MILES / MPG,
+    })
 
 
 def station_details(candidate):

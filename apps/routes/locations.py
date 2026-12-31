@@ -87,11 +87,20 @@ def city_name(value):
 
 
 @cache
-def city_directory():
+def local_cities():
+    """Preserve the directory's original spelling for display."""
     with (settings.BASE_DIR / "data" / "cities.csv").open(encoding="utf-8", newline="") as file:
         return {
-            City(city_name(row["city"]), row["state"]): Point(
+            City(row["city"], row["state"]): Point(
                 float(row["longitude"]), float(row["latitude"])
             )
             for row in csv.DictReader(file)
         }
+
+
+@cache
+def city_directory():
+    return {
+        City(city_name(city.name), city.state): point
+        for city, point in local_cities().items()
+    }

@@ -5,10 +5,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Map unavailable · FuelRoute</title>
+  <link rel="stylesheet" href="{% static 'routes/base.css' %}">
   <link rel="stylesheet" href="{% static 'routes/map.css' %}">
 </head>
 <body class="expired">
   <div><div class="eyebrow">FuelRoute</div><h1>Map unavailable</h1>
-  <p>This link may have expired. Run the route plan request again to get a fresh map link.</p></div>
+  <p>This link may have expired. Plan the trip again to get a fresh map link.</p>
+  <a class="action export" href="{% url 'planner' %}">Plan another trip</a></div>
 </body>
 </html>
