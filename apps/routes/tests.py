@@ -9,7 +9,7 @@ from rest_framework.test import APITestCase
 from apps.stations.models import FuelStation, StationLocation
 
 from .locations import Point, city_directory
-from .services.routing import Route
+from .services.routing import METERS_PER_MILE, Route
 from .services.station_finder import find_stations
 
 
@@ -30,11 +30,11 @@ def response(data, status=200):
     return reply
 
 
-def directions(points, country=214):
+def directions(points, country=214, miles=100):
     return response({"features": [{
         "geometry": {"type": "LineString", "coordinates": points},
         "properties": {
-            "summary": {"distance": 160934.4, "duration": 7200},
+            "summary": {"distance": miles * METERS_PER_MILE, "duration": 7200},
             "extras": {"countryinfo": {"values": [[0, len(points) - 1, country]]}},
         },
     }]})

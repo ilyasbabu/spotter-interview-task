@@ -46,10 +46,13 @@ def read_places(path):
 
 
 class Command(BaseCommand):
-    help = "Rebuild station locations from the local directory and optional extra places."
+    help = "Rebuild station locations from operator listings and a places directory."
 
     def add_arguments(self, parser):
-        parser.add_argument("--places", type=Path, help="Additional US fuel station CSV")
+        parser.add_argument(
+            "--places", type=Path, default=settings.BASE_DIR / "data" / "station_places.csv",
+            help="Use this CSV in place of the bundled Overture directory",
+        )
         parser.add_argument(
             "--dry-run", action="store_true", help="Report coverage without saving matches"
         )
@@ -59,11 +62,9 @@ class Command(BaseCommand):
         if not stations:
             raise CommandError("Run import_fuel_prices before matching stations.")
         directory = settings.BASE_DIR / "data" / "pilot_locations.csv"
-        matches = match_locations(stations, read_places(directory))
-        if options["places"]:
-            extra = read_places(Path(options["places"]))
-            # A secondary directory must not displace the operator's own location.
-            matches = match_locations(stations, extra) | matches
+        matches = match_locations(stations, read_places(Path(options["places"])))
+        # A secondary directory must not displace the operator's own location.
+        matches.update(match_locations(stations, read_places(directory)))
         matches = resolve_collisions(matches)
         if not matches:
             raise CommandError("No matches. Existing locations were left unchanged.")

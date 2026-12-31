@@ -109,6 +109,19 @@ class LocationImportTests(TestCase):
             self.assertAlmostEqual(location.longitude, -101.7234389)
             self.assertIn("locations.pilotflyingj.com", location.source)
 
+    def test_default_places_include_non_pilot_stations_and_can_be_replaced(self):
+        FuelStation.objects.filter(pk=7).update(name="QUIKTRIP #7191", city="Effingham", state="IL")
+        call_command("match_stations", stdout=StringIO())
+        match = StationLocation.objects.get(pk=7)
+        self.assertTrue(match.source.startswith("overture:"))
+        self.assertAlmostEqual(match.latitude, 39.14208, places=4)
+        self.assertEqual(match.method, StationLocation.Method.NAME)
+
+        self.extra.write_text("name,city,state,latitude,longitude,source\n")
+        call_command("match_stations", places=self.extra, stdout=StringIO())
+        self.assertFalse(StationLocation.objects.filter(pk=7).exists())
+        self.assertTrue(StationLocation.objects.filter(pk=7733).exists())
+
     def test_price_change_retains_location_but_city_change_invalidates_it(self):
         call_command("match_stations", stdout=StringIO())
         self.load_prices(price="4.299")

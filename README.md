@@ -58,12 +58,12 @@ Run this offline after importing prices.
 uv run python manage.py match_stations
 ```
 
-The bundled [station directory](data/pilot_locations.csv) contains 108 points
-in 34 states from the [Pilot network](https://locations.pilotflyingj.com/).
-Each row links to the operator's listing. The supplied prices match all 108
-points by store number, city and state. The remaining 6,518 stations have
-no saved coordinates. This sample supports development and testing. It
-does not provide nationwide coverage.
+With the supplied prices, expect **2,615 matched stations across 48 states**.
+The command uses two bundled directories. The [Pilot operator listings](data/pilot_locations.csv)
+provide 108 locations and take priority. A [filtered Overture Places extract](data/station_places.csv)
+adds the remaining 2,507 matches. It includes all 10,205 candidate records
+for the assessment's station keys, including competing matches. See the
+[source notes and licenses](data/README.md) and [Foursquare notice](data/licenses/Foursquare-NOTICE.txt).
 
 The matcher treats Pilot, Flying J and One9 as a shared network for numbered
 stores. If either record omits the store number, the normalized name must be
@@ -72,9 +72,9 @@ certain. If different stations claim identical coordinates, only a single
 uncontested store-number match can keep that point. Each saved point records
 its source and method. Ambiguous entries stay unmatched.
 
-### Expand coverage
+### Refresh the directory (optional)
 
-For a larger directory, use the optional [DuckDB](https://duckdb.org/)
+To refresh the source data or match a different price file, use the [DuckDB](https://duckdb.org/)
 export of [Overture Maps Places](https://docs.overturemaps.org/guides/places/).
 This step needs internet access and may transfer a large amount of data.
 The SQL targets the contiguous US and pins the 2026-12-16.0 release.
@@ -97,10 +97,9 @@ uv run python manage.py match_stations --places data/overture_places.csv
 
 You can also provide another CSV with the same columns as the bundled
 directory. Use two-letter state codes, decimal degrees and a source URL or
-record identifier. Each successful run rebuilds the location table from
-the bundled directory and the extra file supplied on that run. Pass
-`--places` again to retain the extra coverage. The operator's own listings
-take precedence. Review the reported count before using the results.
+record identifier. Each successful run rebuilds the location table.
+`--places` replaces the bundled Overture extract for that run and keeps
+the operator's own listings. Omit it to restore the default directories.
 
 ### Measured coverage
 
@@ -109,8 +108,7 @@ directory, it matched 2,615 of 6,626 US stations (39.47%) across 48 states.
 Of these, 209 matched by store number and 2,406 by unique name within the
 city and state. The other 4,011 stations have no coordinates.
 
-The match rate measures coverage, not location accuracy. Overture and the
-operator directory independently matched 78 of the same stations. For 76
+Overture and the operator directory independently matched 78 of the same stations. For 76
 of those, the points were within 0.1 mile of each other. That comparison
 only covers the Pilot network. Coverage varies by region, and a match in
 every state does not guarantee a reachable stop every 500 driving miles.
@@ -128,6 +126,32 @@ Expect HTTP 200 and `{"status":"ok"}`. This checks that Django can serve
 requests without contacting a database or a routing service.
 
 Run the tests with `uv run python manage.py test`.
+
+### Measure plan performance
+
+After importing and matching stations, run this with a valid routing key.
+The development server can be stopped.
+
+```sh
+uv run python -m scripts.benchmark "Chicago, IL" "Dallas, TX"
+```
+
+The command times the first plan and reports its external call count.
+It then measures the median of ten cached requests, blocking unexpected
+provider calls. Timings cover Django request handling, database access,
+planning and JSON rendering. The first request includes provider latency.
+Browser rendering and the client-to-server network are excluded.
+
+In one local run with live directions, the 968.167-mile Chicago to Dallas
+route included three fuel stops and $138.63 in purchases.
+
+| Request | Time | Provider calls |
+| --- | ---: | ---: |
+| First plan | 1,414 ms | 1 |
+| Cached plans (median of 10) | 17 ms | 0 across all 10 |
+
+Both cities are in the local directory. Other routes may need geocoding,
+and response times vary with network conditions and route length.
 
 ## Plan fuel stops
 

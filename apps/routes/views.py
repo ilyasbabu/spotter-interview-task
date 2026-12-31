@@ -60,7 +60,8 @@ def route_plan(request):
     except RoutingError as exc:
         return Response({"detail": str(exc)}, status=exc.status)
 
-    candidates = find_stations(route)
+    # A full starting tank covers short trips, so no pump search is needed.
+    candidates = find_stations(route) if route.distance_miles > RANGE_MILES else []
     try:
         summary, purchases = plan_trip(route, candidates)
     except InsufficientCoverage:
