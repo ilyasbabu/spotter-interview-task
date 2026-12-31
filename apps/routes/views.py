@@ -1,6 +1,7 @@
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
+from .maps import location_label, map_links
 from .serializers import RouteRequestSerializer
 from .services.fuel_optimizer import MPG, RANGE_MILES, InsufficientCoverage
 from .services.planning import plan_trip
@@ -88,7 +89,10 @@ def route_plan(request):
     summary["estimated_final_leg_miles"] = (
         round(float(departure_range), 3) if stops else summary["distance_miles"]
     )
-    return Response({
+    plan = {
+        "start": location_label(request.data["start"]),
+        "finish": location_label(request.data["finish"]),
+        "duration_seconds": route.duration_seconds,
         "summary": summary,
         "vehicle": {
             "range_miles": RANGE_MILES,
@@ -98,4 +102,5 @@ def route_plan(request):
         "fuel_stops": stops,
         "geometry": {"type": "LineString", "coordinates": route.coordinates},
         "attribution": ATTRIBUTION,
-    })
+    }
+    return Response({**map_links(request, plan), **plan})

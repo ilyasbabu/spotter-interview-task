@@ -1,0 +1,111 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>{{ plan.start }} to {{ plan.finish }} · FuelRoute</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+  <link rel="stylesheet" href="{% static 'routes/map.css' %}">
+  <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+  <script defer src="{% static 'routes/map.js' %}"></script>
+</head>
+<body>
+<header class="bar">
+  <div class="brand">
+    <svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+      <rect width="36" height="36" rx="10" fill="#123b36"/>
+      <path d="M10 25h12a4 4 0 0 0 0-8h-8a4 4 0 0 1 0-8h11" stroke="#b4f576" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="10" cy="25" r="3.6" fill="white"/><circle cx="25" cy="9" r="3.6" fill="white"/>
+    </svg>
+    FuelRoute
+  </div>
+  <div class="actions">
+    <button id="print" class="action" type="button" aria-label="Print trip plan">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11.5h1"/></svg>
+      <span>Print</span>
+    </button>
+    <a class="action export" href="{% url 'route-geojson' map_id %}" download="fuel-route.geojson">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+      <span>Download GeoJSON</span>
+    </a>
+  </div>
+</header>
+{% with summary=plan.summary %}
+<main>
+  <section class="panel" aria-label="Trip details">
+    <div class="intro">
+      <div class="eyebrow">Trip overview</div>
+      <h1>{{ plan.start }} <span class="arrow" aria-label="to">→</span> {{ plan.finish }}</h1>
+      <p class="facts">{{ summary.distance_miles|floatformat:1 }} mi <span>·</span> {{ duration }} drive <span>·</span> {{ summary.total_fuel_stops }} fuel stop{{ summary.total_fuel_stops|pluralize }}</p>
+    </div>
+    <section class="cost" aria-label="Fuel cost summary">
+      <div class="cost-top">
+        <div>
+          <div>Estimated fuel cost</div>
+          <strong>{% if summary.estimated_trip_fuel_cost %}${{ summary.estimated_trip_fuel_cost }}{% else %}Unavailable{% endif %}</strong>
+        </div>
+        <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M5 31h18M8 31V7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v24M8 16h12m0 4h3a2 2 0 0 1 2 2v3a3 3 0 0 0 6 0V12l-5-5m2 2v5h3"/></svg>
+      </div>
+      <dl>
+        <div><dt>Spent at stops</dt><dd>${{ summary.total_money_spent }}</dd></div>
+        <div><dt>Fuel purchased</dt><dd>{{ summary.fuel_purchased_gallons|floatformat:2 }} gal</dd></div>
+      </dl>
+    </section>
+    <section aria-labelledby="stops-title" class="itinerary">
+      <h2 id="stops-title">Fuel stops</h2>
+      <ol>
+        {% for stop in plan.fuel_stops %}
+        <li>
+          <details class="stop">
+            <summary>
+              <span class="number">{{ forloop.counter }}</span>
+              <span class="stop-info">
+                <b>{{ stop.city }}, {{ stop.state }}</b>
+                <span class="station">{{ stop.name }}</span>
+                <span class="purchase">{{ stop.fuel_to_purchase_gallons|floatformat:2 }} gal <span>×</span> ${{ stop.price_per_gallon_usd|floatformat:3 }}/gal</span>
+              </span>
+              <span class="stop-total">${{ stop.cost }}<span class="mile">Mile {{ stop.mile|floatformat:1 }}</span></span>
+              <svg class="caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </summary>
+            <div class="detail">
+              <p>{{ stop.address }}</p>
+              <dl>
+                <div><dt>From previous point</dt><dd>{{ stop.estimated_leg_miles|floatformat:1 }} mi</dd></div>
+                <div><dt>Distance off route</dt><dd>{{ stop.offset_miles|floatformat:2 }} mi</dd></div>
+                <div><dt>Arrive with</dt><dd>{{ stop.arrival_gallons|floatformat:2 }} gal</dd></div>
+                <div><dt>Leave with</dt><dd>{{ stop.departure_gallons|floatformat:2 }} gal</dd></div>
+              </dl>
+            </div>
+          </details>
+        </li>
+        {% empty %}
+        <li class="no-stop">Your starting tank covers this trip. No fuel stops needed.</li>
+        {% endfor %}
+      </ol>
+    </section>
+    <details class="notes">
+      <summary>How the estimate works</summary>
+      <p>A full {{ plan.vehicle.starting_gallons|floatformat:0 }}-gallon tank gives {{ plan.vehicle.range_miles }} miles at {{ plan.vehicle.mpg }} mpg.
+      {% if summary.estimated_start_price_per_gallon %}The total includes starting fuel used, valued at ${{ summary.estimated_start_price_per_gallon|floatformat:3 }}/gal from the nearest matched station.{% else %}No local starting price was available.{% endif %}</p>
+      <p>The line shows the original driving route. The plan adds {{ summary.estimated_detour_miles|floatformat:2 }} mi for estimated detours, giving {{ summary.estimated_total_miles|floatformat:2 }} mi and {{ summary.fuel_consumed_gallons|floatformat:2 }} gal consumed in total.</p>
+    </details>
+    <p class="notice">Access roads are estimated. Check each stop and allow a fuel reserve.</p>
+  </section>
+  <section class="canvas" aria-label="Route map">
+    <div id="map" aria-label="Map from {{ plan.start }} to {{ plan.finish }}"></div>
+    <button class="action fit" id="fit" type="button" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg>
+      Fit route
+    </button>
+    <div class="map-status" id="status" role="status" hidden></div>
+    <noscript>Enable JavaScript to explore the route or download the GeoJSON file.</noscript>
+  </section>
+</main>
+{% endwith %}
+{{ plan|json_script:"trip" }}
+</body>
+</html>

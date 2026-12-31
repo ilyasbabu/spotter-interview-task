@@ -1,7 +1,8 @@
 # Fuel Route Planner
 
 Django REST API for planning fuel stops on US driving routes. The plan
-endpoint returns route geometry, fuel purchases and estimated costs.
+endpoint returns an interactive map link, route geometry, fuel purchases
+and estimated costs.
 The preview endpoint lists all nearby stations in driving order.
 
 ## Local setup
@@ -163,6 +164,31 @@ at the cheaper of the two stations instead. The optimizer compares these
 choices across reachable stations, including the option to skip a stop.
 It minimizes unrounded spend and prefers fewer stops on ties. It makes no
 additional network calls.
+
+### Open the map
+
+In Postman, open the response's `map_url` in a browser. Select a numbered
+marker or a stop in the itinerary to see the station address, gallons and
+cost. **Fit route** returns to the whole trip. The drive time and blue line
+describe the original route, excluding detours to the pumps.
+
+Use **Download GeoJSON** or GET `route_geojson_url` to save the route,
+endpoints and selected stations as a GeoJSON FeatureCollection. Both links
+use the same snapshot of the plan, so opening them makes no additional
+routing or geocoding calls. The browser loads [Leaflet](https://leafletjs.com/)
+and [OpenStreetMap tiles](https://operations.osmfoundation.org/policies/tiles/)
+separately. If Leaflet fails to load, the page draws a simple route overview.
+
+If the local page appears as plain text or the map is missing, check that
+`DJANGO_DEBUG=true` and `ORS_API_KEY` are on separate lines in `.env`.
+Restart `runserver` after changing the file, then request a fresh plan.
+The development server serves the map CSS and JavaScript automatically
+with debug enabled. For deployment, keep debug off and serve Django's
+collected static files through your web server.
+
+Links last up to one hour in Django's local memory cache. A server restart
+or cache eviction can expire them sooner. If a link returns 404, send the
+plan request again. Use a shared cache when running multiple workers.
 
 ## Preview a route
 
