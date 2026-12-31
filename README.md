@@ -1,253 +1,213 @@
 # Fuel Route Planner
 
-Django REST API for planning fuel stops on US driving routes. The plan
-endpoint returns an interactive map link, route geometry, fuel purchases
-and estimated costs.
-The preview endpoint lists all nearby stations in driving order.
+A Django REST API that finds cost-effective fuel stops along a US driving
+route. Send a start and finish to `POST /api/v1/routes/plan/` to get an
+interactive map, the gallons to buy at each stop and the total spent.
 
-## Local setup
+[Postman collection](postman/FuelRoute.postman_collection.json) · [Example response](#example-response) · [How it works](#how-it-works) · [Station data](docs/stations.md)
 
-Use Python 3.12 and uv. From a fresh checkout, install the dependencies
-and create a local settings file.
+## Quick start
+
+Use Python 3.12, [uv](https://docs.astral.sh/uv/) and the assessment CSV.
+The project uses Django, Django REST Framework and SQLite.
 
 ```sh
+git clone https://github.com/ilyasbabu/spotter-interview-task.git
+cd spotter-interview-task
 uv sync
-cp .env.example .env
+cp -n .env.example .env
 uv run python -c "import secrets; print(secrets.token_urlsafe(50))"
 ```
 
-Set `DJANGO_SECRET_KEY` in `.env` to the generated value. Keep debug mode
-enabled only for local development. For live routes, add a free
-[HeiGIT API key](https://account.heigit.org/) as `ORS_API_KEY` in the same
-file. The import commands and automated tests run offline without this key.
+In `.env`, set `DJANGO_SECRET_KEY` to the generated value. Set `ORS_API_KEY`
+to a free [HeiGIT API key](https://account.heigit.org/) for live routing.
+Keep each setting on its own line and use `DJANGO_DEBUG=true` only for local
+development. The routing key stays on the server.
+
+Place the original assessment CSV at `data/fuel-prices-for-be-assessment.csv`
+or pass its path to the import command. Git ignores the original file,
+the local database and `.env`.
 
 ```sh
 uv run python manage.py migrate
-```
-
-## Import fuel prices
-
-Place the assessment CSV in `data/` (the original file is ignored by Git)
-or pass its location directly to the command.
-
-```sh
 uv run python manage.py import_fuel_prices data/fuel-prices-for-be-assessment.csv
-```
-
-The importer uses the OPIS truck stop ID to identify each US station. It skips
-Canadian rows, trims whitespace and stores prices in USD per gallon with eight
-decimal places. The CSV has no timestamps, so the importer assumes the lowest
-price listed for each ID is available. If several rows share that price, it
-keeps the first one.
-
-The supplied file has 8,151 rows. After skipping 620 Canadian rows and merging
-905 duplicates, the import yields 6,626 US stations. Of those, 487 have more
-than one listed price.
-
-Reimporting updates the stations included in the new file, even if prices rise.
-Stations absent from the file stay in the database. The command validates the
-file before writing, so a bad row leaves the previous data intact. It makes no
-network calls. A price change preserves existing coordinates. Changes to
-the station name or address invalidate the old location.
-
-## Match station coordinates
-
-Run this offline after importing prices.
-
-```sh
 uv run python manage.py match_stations
+uv run python manage.py runserver
 ```
 
-With the supplied prices, expect **2,615 matched stations across 48 states**.
-The command uses two bundled directories. The [Pilot operator listings](data/pilot_locations.csv)
-provide 108 locations and take priority. A [filtered Overture Places extract](data/station_places.csv)
-adds the remaining 2,507 matches. It includes all 10,205 candidate records
-for the assessment's station keys, including competing matches. See the
-[source notes and licenses](data/README.md) and [Foursquare notice](data/licenses/Foursquare-NOTICE.txt).
+Expect 6,626 US stations and **2,615 coordinate matches across 48 states**.
+The bundled directories support offline matching. See the
+[import and coverage guide](docs/stations.md) and [data licenses](data/README.md).
 
-The matcher treats Pilot, Flying J and One9 as a shared network for numbered
-stores. If either record omits the store number, the normalized name must be
-unique in that city and state in both datasets. These name matches are less
-certain. If different stations claim identical coordinates, only a single
-uncontested store-number match can keep that point. Each saved point records
-its source and method. Ambiguous entries stay unmatched.
+### Try it with curl
 
-### Refresh the directory (optional)
-
-To refresh the source data or match a different price file, use the [DuckDB](https://duckdb.org/)
-export of [Overture Maps Places](https://docs.overturemaps.org/guides/places/).
-This step needs internet access and may transfer a large amount of data.
-The SQL targets the contiguous US and pins the 2026-12-16.0 release.
-If that release is retired, update the S3 path and source label together.
-The export accepts both ISO regions such as `US-TX` and abbreviations
-such as `TX`. It prints the directory size before writing the file.
+In a second terminal, send a route request and print the map link and costs.
 
 ```sh
-duckdb < scripts/export_places.sql
-uv run python manage.py match_stations --places data/overture_places.csv --dry-run
+curl -sS http://127.0.0.1:8000/api/v1/routes/plan/ \
+  -H 'Content-Type: application/json' \
+  -d '{"start":"Chicago, IL","finish":"Dallas, TX"}' \
+  | python3 -c 'import json,sys; p=json.load(sys.stdin); print(p.get("map_url", "")); print(json.dumps(p.get("summary", p), indent=2))'
 ```
 
-The preview reports match coverage without writing to the database. A sparse
-directory can make a common brand look unique within a city. Review coverage
-and inspect ambiguous cities before saving the matches.
+Open `map_url` in a browser. Select a numbered marker to inspect the station,
+price and gallons to buy. **Fit route** restores the full trip.
+**Download GeoJSON** saves the route and stop coordinates.
+
+### Try it with Postman
+
+Import [FuelRoute.postman_collection.json](postman/FuelRoute.postman_collection.json).
+The collection uses `baseUrl = http://127.0.0.1:8000`. Change it without
+a trailing slash if your server uses a different port.
+
+| Request | What to look for |
+| --- | --- |
+| 01 Health check | HTTP 200 and `{"status":"ok"}`. Works without a routing key. |
+| 02 Plan Chicago to Dallas | Open `map_url` in a browser. The tests check tank limits and receipt totals. |
+| 03 Map page and 04 Download route GeoJSON | Run 02 first. It saves both URLs and the selected station IDs for these checks. |
+| 05 Preview nearby stations | Compare all nearby candidates with the selected purchases in 02. |
+| 06 Short trip by coordinates | Chicago to Milwaukee consumes fuel but requires no purchases. |
+| 07–09 Validation | An unsupported province, equivalent locations and a missing destination each return HTTP 400. |
+
+Run both folders in order for all nine requests. The included tests check
+response data and status codes. The three expected validation errors count
+as passes when the API rejects the inputs correctly.
+
+## API reference
+
+| Method | Path | Result |
+| --- | --- | --- |
+| GET | `/api/v1/health/` | Service status |
+| POST | `/api/v1/routes/plan/` | Map links, trip summary, vehicle, purchases and route geometry |
+| POST | `/api/v1/routes/preview/` | Distance, duration, geometry and all candidate stations in driving order |
+| GET | `/maps/<uuid>/` | HTML itinerary and interactive map for a saved plan |
+| GET | `/maps/<uuid>/route.geojson` | GeoJSON FeatureCollection with the line, endpoints and selected stations |
+
+Both POST endpoints require JSON with `start` and `finish`. Each may be a
+US city and state, such as `"Chicago, IL"`, or a coordinate object. For example,
+the short-trip request uses two coordinate objects.
+
+```json
+{
+  "start": {"latitude": 41.87811, "longitude": -87.6298},
+  "finish": {"latitude": 43.0389, "longitude": -87.90647}
+}
+```
+
+Street addresses are unsupported. The API checks the countries of the first
+and last road segments. A route can cross a border in between. The GeoJSON
+LineString uses `[longitude, latitude]` order. Duration is in seconds.
+
+### Example response
+
+Selected fields from a Chicago-to-Dallas plan are shown below. The full
+response also contains `map_url`, `route_geojson_url`, geometry and each
+station's address, unit price, purchase volume and fuel levels.
+
+```json
+{
+  "start": "Chicago, IL",
+  "finish": "Dallas, TX",
+  "summary": {
+    "distance_miles": 968.167,
+    "total_fuel_stops": 3,
+    "total_money_spent": "138.63",
+    "estimated_trip_fuel_cost": "318.58",
+    "currency": "USD"
+  },
+  "vehicle": {"range_miles": 500, "mpg": 10, "starting_gallons": 50.0},
+  "fuel_stops": [
+    {"city": "Effingham", "state": "IL", "cost": "62.68"},
+    {"city": "Little Rock", "state": "AR", "cost": "26.71"},
+    {"city": "Texarkana", "state": "TX", "cost": "49.24"}
+  ]
+}
+```
+
+- **Spent at stops** (`total_money_spent`) adds individual receipts rounded
+  to cents. The vehicle starts with 50 gallons, so trips up to 500 miles
+  cost $0.00 out of pocket.
+- **Estimated trip cost** (`estimated_trip_fuel_cost`) includes the starting
+  fuel consumed. The planner values it at the nearest matched station's
+  price. The estimate is `null` if there are no matched stations. Currency
+  amounts are USD decimal strings.
+
+### Errors
+
+For example, sending only `{"start":"Chicago, IL"}` returns HTTP 400
+with `{"finish":["This field is required."]}`.
+
+| HTTP status | Meaning |
+| --- | --- |
+| 400 | Missing, invalid or equivalent endpoints |
+| 404 | Missing or expired map or GeoJSON link. Send the plan request again. |
+| 422 | Unknown city, non-US road endpoint or no driving route. The code `insufficient_station_coverage` specifically indicates a gap in reachable stops. |
+| 502 | Provider failure or invalid provider response |
+| 503 | Routing key missing, provider access denied or quota exhausted |
+| 504 | Provider timeout |
+
+## How it works
+
+1. [Validate the request](apps/routes/serializers.py) and [resolve locations](apps/routes/services/routing.py).
+   Coordinates and [60 indexed cities](data/cities.csv) need one
+   [openrouteservice](https://giscience.github.io/openrouteservice/api-reference/endpoints/directions/)
+   directions call on a cache miss. Other cities add one Photon lookup each,
+   for at most three calls. The city coordinates come from
+   [Plotly's US cities dataset](https://github.com/plotly/datasets/blob/master/us-cities-top-1k.csv).
+2. [Find stations](apps/routes/services/station_finder.py) with one query
+   for the route's bounding box. A grid limits comparisons to nearby
+   road segments. Project each station onto its closest segment, keep
+   candidates within two miles and scale their positions to the provider's
+   road mileage. Short plans skip this search.
+3. [Optimize purchases](apps/routes/services/fuel_optimizer.py) along the
+   fixed route using dynamic programming. Between two purchases, fuel can
+   shift to the cheaper station until the first departure is full or the
+   next arrival is empty. The planner compares these possibilities, including
+   skipping stations. It minimizes unrounded spend and breaks ties with
+   fewer stops. The [optimizer tests](apps/routes/test_fuel_optimizer.py)
+   compare the result against exhaustive search on 300 small trips.
+4. [Calculate receipts](apps/routes/services/planning.py) and [save the plan](apps/routes/maps.py).
+   The map and download reuse the same snapshot without repeating routing
+   or geocoding. The browser loads [Leaflet](https://leafletjs.com/) and
+   [OpenStreetMap tiles](https://operations.osmfoundation.org/policies/tiles/)
+   separately. A simple route sketch is available if Leaflet fails to load.
+
+**Model limits.** Only matched stations can be selected. The 500-mile range
+assumes 10 mpg and no safety reserve. For each selected station, the planner
+adds twice the perpendicular offset to estimate driving to the pump and back.
+The map line and drive time show the original route. Actual access roads
+and barriers can change the distance, cost and feasibility of a stop.
+
+**Caching.** Successful city lookups last up to 24 hours. Routes and map
+links last up to one hour. Each new plan reads current prices from SQLite.
+A restart or eviction can expire links sooner. Multiple workers need a shared
+cache. If the local map appears unstyled, check `DJANGO_DEBUG=true` in
+`.env`, restart the server and generate a fresh link. In production, keep
+debug off and serve collected static files through the web server.
+
+## Tests and performance
+
+Run the automated tests offline after setting `DJANGO_SECRET_KEY`.
+They use a temporary database and simulated provider responses.
 
 ```sh
-uv run python manage.py match_stations --places data/overture_places.csv
+uv run python manage.py test
 ```
 
-You can also provide another CSV with the same columns as the bundled
-directory. Use two-letter state codes, decimal degrees and a source URL or
-record identifier. Each successful run rebuilds the location table.
-`--places` replaces the bundled Overture extract for that run and keeps
-the operator's own listings. Omit it to restore the default directories.
-
-### Measured coverage
-
-The December 2026 export yielded 237,238 places. Combined with the operator
-directory, it matched 2,615 of 6,626 US stations (39.47%) across 48 states.
-Of these, 209 matched by store number and 2,406 by unique name within the
-city and state. The other 4,011 stations have no coordinates.
-
-Overture and the operator directory independently matched 78 of the same stations. For 76
-of those, the points were within 0.1 mile of each other. That comparison
-only covers the Pilot network. Coverage varies by region, and a match in
-every state does not guarantee a reachable stop every 500 driving miles.
-
-## Verify the API
-
-Start the development server with `uv run python manage.py runserver`.
-Send a GET request from Postman or use curl.
-
-```sh
-curl http://127.0.0.1:8000/api/v1/health/
-```
-
-Expect HTTP 200 and `{"status":"ok"}`. This checks that Django can serve
-requests without contacting a database or a routing service.
-
-Run the tests with `uv run python manage.py test`.
-
-### Measure plan performance
-
-After importing and matching stations, run this with a valid routing key.
-The development server can be stopped.
+After importing and matching stations, run the live benchmark with a
+routing key. The development server can be stopped.
 
 ```sh
 uv run python -m scripts.benchmark "Chicago, IL" "Dallas, TX"
 ```
 
-The command times the first plan and reports its external call count.
-It then measures the median of ten cached requests, blocking unexpected
-provider calls. Timings cover Django request handling, database access,
-planning and JSON rendering. The first request includes provider latency.
-Browser rendering and the client-to-server network are excluded.
-
-In one local run with live directions, the 968.167-mile Chicago to Dallas
-route included three fuel stops and $138.63 in purchases.
-
-| Request | Time | Provider calls |
+| Chicago to Dallas, one local run | Time | Provider calls |
 | --- | ---: | ---: |
 | First plan | 1,414 ms | 1 |
 | Cached plans (median of 10) | 17 ms | 0 across all 10 |
 
-Both cities are in the local directory. Other routes may need geocoding,
-and response times vary with network conditions and route length.
-
-## Plan fuel stops
-
-```sh
-curl -X POST http://127.0.0.1:8000/api/v1/routes/plan/ \
-  -H 'Content-Type: application/json' \
-  -d '{"start":"Chicago, IL","finish":"Dallas, TX"}'
-```
-
-The vehicle starts with 50 gallons and travels 10 miles per gallon. The
-planner considers partial purchases and a maximum range of 500 miles.
-The response includes the base route geometry, a summary and the selected
-stops. Each stop includes the estimated distance from the previous stop,
-arrival and departure fuel levels, purchase amount and cost.
-
-- `total_money_spent` adds the individual receipts rounded to cents. A trip
-  of 500 miles or less needs no purchases and costs $0.00 out of pocket.
-- `estimated_trip_fuel_cost` includes the starting fuel actually consumed.
-  The planner estimates its value using the price at the matched station
-  geographically closest to the start. That value is unavailable if no
-  stations have coordinates. USD amounts are decimal strings.
-- The planner estimates the distance to a pump and back as twice its
-  perpendicular offset. It adds this distance only for selected stops.
-  The geometry shows the original driving route. The model assumes no
-  safety reserve and can arrive empty. Actual access roads, road barriers
-  and longer detours can change feasibility and cost.
-- HTTP 422 with `insufficient_station_coverage` means there is no feasible
-  sequence of stops among the available candidates under these assumptions.
-
-The optimizer uses dynamic programming on the fixed route. Between two
-consecutive purchases, an optimal plan can either leave the first station
-full or reach the next one empty. Otherwise some fuel could be purchased
-at the cheaper of the two stations instead. The optimizer compares these
-choices across reachable stations, including the option to skip a stop.
-It minimizes unrounded spend and prefers fewer stops on ties. It makes no
-additional network calls.
-
-### Open the map
-
-In Postman, open the response's `map_url` in a browser. Select a numbered
-marker or a stop in the itinerary to see the station address, gallons and
-cost. **Fit route** returns to the whole trip. The drive time and blue line
-describe the original route, excluding detours to the pumps.
-
-Use **Download GeoJSON** or GET `route_geojson_url` to save the route,
-endpoints and selected stations as a GeoJSON FeatureCollection. Both links
-use the same snapshot of the plan, so opening them makes no additional
-routing or geocoding calls. The browser loads [Leaflet](https://leafletjs.com/)
-and [OpenStreetMap tiles](https://operations.osmfoundation.org/policies/tiles/)
-separately. If Leaflet fails to load, the page draws a simple route overview.
-
-If the local page appears as plain text or the map is missing, check that
-`DJANGO_DEBUG=true` and `ORS_API_KEY` are on separate lines in `.env`.
-Restart `runserver` after changing the file, then request a fresh plan.
-The development server serves the map CSS and JavaScript automatically
-with debug enabled. For deployment, keep debug off and serve Django's
-collected static files through your web server.
-
-Links last up to one hour in Django's local memory cache. A server restart
-or cache eviction can expire them sooner. If a link returns 404, send the
-plan request again. Use a shared cache when running multiple workers.
-
-## Preview a route
-
-After importing prices and matching stations, restart the server if you
-edited `.env`. Send the following request or import it into Postman.
-
-```sh
-curl -X POST http://127.0.0.1:8000/api/v1/routes/preview/ \
-  -H 'Content-Type: application/json' \
-  -d '{"start":"Chicago, IL","finish":"Dallas, TX"}'
-```
-
-Each endpoint accepts a US city and state or a coordinate object such as
-`{"latitude":41.87811,"longitude":-87.6298}`. Street addresses are outside
-the preview's scope. Coordinates in the returned GeoJSON LineString are
-ordered longitude first.
-
-- The response includes `distance_miles`, `duration_seconds`, `geometry` and
-  `stations`. Each station has a price in USD per gallon, a match method,
-  estimated mileage from the start and a perpendicular offset in miles.
-- The search includes stations within two miles of the route. It projects
-  each station onto nearby segments and scales the cumulative distance to
-  the provider's road mileage. The offset is a geographic distance. Road
-  access and actual driving detours still need verification.
-- Coordinates and [60 locally indexed cities](data/cities.csv) need one
-  [openrouteservice](https://giscience.github.io/openrouteservice/api-reference/endpoints/directions/)
-  call for a new route. The city coordinates are rounded from
-  [Plotly's US cities dataset](https://github.com/plotly/datasets/blob/master/us-cities-top-1k.csv).
-  Other cities use one [Photon](https://ask.openrouteservice.org/t/deprecating-geocoding-service-pelias-in-favour-of-photon/8276)
-  lookup each. The directions response supplies the countries of the first
-  and last road segments. The check applies to the endpoints only.
-- Django caches successful geocoding results for 24 hours and routes for
-  one hour in the server process. Repeated requests can make zero external
-  calls while still reading current fuel prices in a single database query.
-- Invalid requests return HTTP 400. Unresolved locations, non-US road
-  endpoints and unavailable routes return 422. Provider errors, missing
-  configuration or quota limits, and timeouts return 502, 503 and 504
-  respectively.
+The [benchmark](scripts/benchmark.py) measures Django request handling,
+database queries, optimization and JSON rendering. The first request includes
+provider latency. The command blocks provider calls during repeats.
+Timings exclude the client-to-server connection and browser rendering.
+Network conditions, route length and extra city lookups affect results.

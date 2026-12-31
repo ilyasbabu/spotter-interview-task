@@ -1,0 +1,513 @@
+{
+  "info": {
+    "name": "Fuel Route Planner",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Run the demo folder in order with Django running. Set baseUrl without a trailing slash. The server reads its own ORS_API_KEY. Run 02 again if a map link expires. The second folder includes three intentional HTTP 400 responses."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "type": "string",
+      "value": "http://127.0.0.1:8000"
+    }
+  ],
+  "item": [
+    {
+      "name": "Route and fuel stops",
+      "item": [
+        {
+          "name": "01  Health check",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Service is up\", () => pm.expect(pm.response.json().status).to.equal(\"ok\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/health/",
+            "description": "Check that Django is running. This request needs no provider key."
+          },
+          "response": [
+            {
+              "name": "01  Health check",
+              "originalRequest": {
+                "method": "GET",
+                "url": "{{baseUrl}}/api/v1/health/",
+                "description": "Check that Django is running. This request needs no provider key."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"status\": \"ok\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "02  Plan Chicago to Dallas",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "[\"mapUrl\", \"geojsonUrl\", \"stopIds\"].forEach(key => pm.collectionVariables.unset(key));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const plan = pm.response.json();",
+                  "    const { summary, vehicle, fuel_stops: stops } = plan;",
+                  "    pm.test(\"Route has geometry and at least one purchase\", () => {",
+                  "        pm.expect(plan.geometry.type).to.equal(\"LineString\");",
+                  "        pm.expect(plan.geometry.coordinates.length >= 2).to.equal(true);",
+                  "        pm.expect(summary.total_fuel_stops).to.equal(stops.length);",
+                  "        pm.expect(stops.length > 0).to.equal(true);",
+                  "    });",
+                  "    pm.test(\"Each leg fits the tank at 10 mpg\", () => {",
+                  "        pm.expect(vehicle.range_miles).to.equal(500);",
+                  "        pm.expect(vehicle.mpg).to.equal(10);",
+                  "        let fuel = vehicle.starting_gallons;",
+                  "        pm.expect(fuel).to.equal(50);",
+                  "        for (const stop of stops) {",
+                  "            const arrival = fuel - stop.estimated_leg_miles / vehicle.mpg;",
+                  "            pm.expect(stop.estimated_leg_miles >= 0 && stop.estimated_leg_miles <= 500).to.equal(true);",
+                  "            pm.expect(Math.abs(arrival - stop.arrival_gallons) < 0.001).to.equal(true);",
+                  "            pm.expect(stop.arrival_gallons >= 0 && stop.fuel_to_purchase_gallons > 0).to.equal(true);",
+                  "            fuel = stop.departure_gallons;",
+                  "            pm.expect(Math.abs(fuel - stop.arrival_gallons - stop.fuel_to_purchase_gallons) < 0.001).to.equal(true);",
+                  "            pm.expect(fuel <= 50).to.equal(true);",
+                  "        }",
+                  "        pm.expect(summary.estimated_final_leg_miles <= 500).to.equal(true);",
+                  "        pm.expect(summary.estimated_final_leg_miles <= fuel * vehicle.mpg + 0.001).to.equal(true);",
+                  "    });",
+                  "    pm.test(\"Pump receipts add up to the amount spent\", () => {",
+                  "        const cents = stops.reduce((sum, stop) => sum + Math.round(Number(stop.cost) * 100), 0);",
+                  "        pm.expect(summary.currency).to.equal(\"USD\");",
+                  "        pm.expect((cents / 100).toFixed(2)).to.equal(summary.total_money_spent);",
+                  "    });",
+                  "    pm.test(\"Map and download share the same plan\", () => {",
+                  "        pm.expect(plan.map_url.includes(\"/maps/\")).to.equal(true);",
+                  "        pm.expect(plan.route_geojson_url).to.equal(plan.map_url + \"route.geojson\");",
+                  "        pm.collectionVariables.set(\"mapUrl\", plan.map_url);",
+                  "        pm.collectionVariables.set(\"geojsonUrl\", plan.route_geojson_url);",
+                  "        pm.collectionVariables.set(\"stopIds\", JSON.stringify(stops.map(s => s.opis_id)));",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/routes/plan/",
+            "description": "Send this first to populate the map and download requests. Open map_url in a browser for the interactive view. The summary separates pump receipts from the estimated cost of all fuel consumed.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"start\": \"Chicago, IL\",\n  \"finish\": \"Dallas, TX\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "03  Map page",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Map contains a canvas and the embedded itinerary\", () => {",
+                  "    pm.expect(pm.response.headers.get(\"Content-Type\").includes(\"text/html\")).to.equal(true);",
+                  "    pm.expect(pm.response.text().includes('id=\"map\"')).to.equal(true);",
+                  "    pm.expect(pm.response.text().includes('id=\"trip\"')).to.equal(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{mapUrl}}",
+            "description": "Run 02 first. This checks the HTML. For the interactive map, copy map_url from 02 into a browser."
+          }
+        },
+        {
+          "name": "04  Download route GeoJSON",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const data = pm.response.json();",
+                  "    pm.test(\"The export matches the selected stops in order\", () => {",
+                  "        pm.expect(data.type).to.equal(\"FeatureCollection\");",
+                  "        const features = data.features;",
+                  "        pm.expect(features[0].geometry.type).to.equal(\"LineString\");",
+                  "        pm.expect(features[1].properties.kind).to.equal(\"start\");",
+                  "        pm.expect(features[features.length - 1].properties.kind).to.equal(\"finish\");",
+                  "        const stops = features.slice(2, -1);",
+                  "        pm.expect(stops.every(f => f.properties.kind === \"fuel_stop\")).to.equal(true);",
+                  "        pm.expect(JSON.stringify(stops.map(f => f.properties.opis_id))).to.equal(pm.collectionVariables.get(\"stopIds\"));",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{geojsonUrl}}",
+            "description": "Run 02 first. The exported route includes the endpoints and the selected stations in travel order."
+          }
+        },
+        {
+          "name": "05  Preview nearby stations",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const { stations, corridor_miles } = pm.response.json();",
+                  "    pm.test(\"Candidates are within two miles and sorted by route mileage\", () => {",
+                  "        pm.expect(corridor_miles).to.equal(2);",
+                  "        pm.expect(stations.length > 0).to.equal(true);",
+                  "        pm.expect(stations.every(s => s.offset_miles >= 0 && s.offset_miles <= corridor_miles)).to.equal(true);",
+                  "        pm.expect(stations.every((s, i) => !i || s.mile >= stations[i - 1].mile)).to.equal(true);",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/routes/preview/",
+            "description": "Compare the complete candidate list with the purchases in 02. This reuses the same route while cached.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"start\": \"Chicago, IL\",\n  \"finish\": \"Dallas, TX\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Short trip and validation",
+      "item": [
+        {
+          "name": "06  Short trip by coordinates",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const { summary, fuel_stops } = pm.response.json();",
+                  "    pm.test(\"The initial tank covers the drive\", () => {",
+                  "        pm.expect(summary.distance_miles > 0 && summary.distance_miles <= 500).to.equal(true);",
+                  "        pm.expect(fuel_stops.length).to.equal(0);",
+                  "        pm.expect(summary.total_money_spent).to.equal(\"0.00\");",
+                  "        pm.expect(summary.fuel_consumed_gallons > 0).to.equal(true);",
+                  "        pm.expect(Math.abs(summary.distance_miles / 10 - summary.fuel_consumed_gallons) < 0.001).to.equal(true);",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/routes/plan/",
+            "description": "Chicago to Milwaukee. A full tank covers this trip. Fuel is consumed but there are no purchases.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"start\": {\n    \"latitude\": 41.87811,\n    \"longitude\": -87.6298\n  },\n  \"finish\": {\n    \"latitude\": 43.0389,\n    \"longitude\": -87.90647\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "07  Reject an unsupported province",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Validation error on start\", () => {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(Array.isArray(data.start) && data.start.length > 0).to.equal(true);",
+                  "    pm.expect(\"map_url\" in data).to.equal(false);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/routes/plan/",
+            "description": "Expected HTTP 400. The request fails local validation before routing.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"start\": \"Toronto, ON\",\n  \"finish\": \"Dallas, TX\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "07  Reject an unsupported province",
+              "originalRequest": {
+                "method": "POST",
+                "url": "{{baseUrl}}/api/v1/routes/plan/",
+                "description": "Expected HTTP 400. The request fails local validation before routing.",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"start\": \"Toronto, ON\",\n  \"finish\": \"Dallas, TX\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"start\": [\n    \"Use a US location such as \\\"Chicago, IL\\\" or a latitude/longitude object.\"\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "08  Reject equivalent locations",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Validation error on non_field_errors\", () => {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(Array.isArray(data.non_field_errors) && data.non_field_errors.length > 0).to.equal(true);",
+                  "    pm.expect(\"map_url\" in data).to.equal(false);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/routes/plan/",
+            "description": "Expected HTTP 400. The request fails local validation before routing.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"start\": \"Chicago, IL\",\n  \"finish\": \"Chicago, Illinois\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "08  Reject equivalent locations",
+              "originalRequest": {
+                "method": "POST",
+                "url": "{{baseUrl}}/api/v1/routes/plan/",
+                "description": "Expected HTTP 400. The request fails local validation before routing.",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"start\": \"Chicago, IL\",\n  \"finish\": \"Chicago, Illinois\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"non_field_errors\": [\n    \"Start and finish must be different.\"\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "09  Require a destination",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Validation error on finish\", () => {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(Array.isArray(data.finish) && data.finish.length > 0).to.equal(true);",
+                  "    pm.expect(\"map_url\" in data).to.equal(false);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/routes/plan/",
+            "description": "Expected HTTP 400. The request fails local validation before routing.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"start\": \"Chicago, IL\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "09  Require a destination",
+              "originalRequest": {
+                "method": "POST",
+                "url": "{{baseUrl}}/api/v1/routes/plan/",
+                "description": "Expected HTTP 400. The request fails local validation before routing.",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"start\": \"Chicago, IL\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"finish\": [\n    \"This field is required.\"\n  ]\n}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
